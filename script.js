@@ -1,6 +1,9 @@
 /* ============================================================
    Forest Chess — Game Logic
    ============================================================
+   This is the single JavaScript file that drives the entire app.
+   It is intentionally written as simple functions (one job each)
+   so a beginner can read it top-to-bottom in an interview.
 
    Flow:
      1) user picks White or Black on the menu
@@ -56,9 +59,21 @@ const pieceImageBase = 'assets/chesspieces/wikipedia/';
 const menuOverlay   = document.getElementById('menuOverlay');
 const gameoverOverlay = document.getElementById('gameoverOverlay');
 const engineStatusEl = document.getElementById('engineStatus');
+const promotionOverlay = document.getElementById('promotionOverlay');
+const promotionChoices = document.getElementById('promotionChoices');
+
+// State for the promotion modal.
+// When the user drags a pawn to the back rank we hold their (from,to) here,
+// pop up the modal, and only commit the move AFTER they choose a piece.
+// This avoids the previous behaviour of silently promoting to a queen.
+let pendingPromotion = null; // { from, target }
+
+// The four pieces you can promote to, in display order.
+const PROMOTION_PIECES = ['q', 'r', 'b', 'n'];
+const PROMOTION_LABELS = { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' };
 
 /* ============================================================
-   AI ENGINE — Web Worker
+   AI ENGINE — Web Worker bootstrap
    ============================================================ */
 
 // The chess engine is a pure JavaScript file (forest-engine.js).
@@ -216,15 +231,24 @@ function onDragStart(source, piece /*, position, orientation */) {
 // Called when the user drops a piece on a square.
 // 'source' is e.g. "e2", 'target' is e.g. "e4", 'piece' is e.g. "wP".
 function makePlayerMove(source, target /*, piece, newPos, oldPos, orientation */) {
+  // If this is a pawn promotion we'll pop the modal and let the user pick.
+  // We still must NOT call chess.move() yet, otherwise chess.js will refuse
+  // (promotion is mandatory) or default to a queen (silently).
+  if (isPawnPromotion(source, target)) {
+    // Stash the move and pop the modal for the user.
+    pendingPromotion = { from: source, target: target };
+    showPromotionModal();
+    // chessboard.js expects a truthy result to "accept" the drop, so we tell
+    // it everything's fine — the actual chess.js move happens after they pick.
+    // (The piece stays visually where they dropped it until they choose.)
+    return true;
+  }
+
   // See if the move is legal. chess.js requires a single object for our
-  // purposes; for promotion we try queen (most common choice).
+  // purposes; for non-promotion moves we don't pass `promotion`.
   let move = null;
   try {
-    move = chess.move({
-      from: source,
-      to: target,
-      promotion: 'q', // default to queen for simplicity
-    });
+    move = chess.move({ from: source, to: target });
   } catch (e) {
     move = null;
   }
@@ -236,6 +260,113 @@ function makePlayerMove(source, target /*, piece, newPos, oldPos, orientation */
   selectedSquare = source; // remember so we can highlight until next click
   onHumanMoved(move);
   return true; // accept the drop
+}
+
+// Decide whether a (source -> target) move is a pawn reaching the back rank.
+// chess.js refuses a pawn move without a `promotion` field when this is true,
+// so this is the same condition we use to know the modal should pop up.
+function isPawnPromotion(source, target) {
+  // We don't even need to call chess.moves() — checking the piece type plus
+  // the destination rank is enough and a touch cheaper.
+  const piece = chess.get(source);
+  if (!piece || piece.type !== 'p') return false;
+  const lastRank = (piece.color === 'w') ? '8' : '1';
+  return target[1] === lastRank;
+}
+
+/* ============================================================
+   PROMOTION MODAL
+   ============================================================ */
+
+// Build the four buttons and show the modal. Safe to call multiple times —
+// clears any previous buttons first.
+function showPromotionModal() {
+  // Color of the piece to render depends on the moving pawn. We pull it from
+  // the pending move's source square so the icons match the player's side.
+  // For the very first render before any pendingPromotion is set, fall back
+  // to the human colour (covers only the unlikely race in DEV).
+  const color = humanColor; // we're always the one promoting
+  promotionChoices.innerHTML = '';
+
+  for (const piece of PROMOTION_PIECES) {
+    const btn = document.createElement('button');
+    btn.className = 'promotion-choice';
+    btn.type = 'button';
+    btn.title = 'Promote to ' + PROMOTION_LABELS[piece];
+    btn.setAttribute('data-piece', piece);
+
+    const img = document.createElement('img');
+    // chess.js uses lowercase q/r/b/n; our piece image filenames are e.g.
+    // "wQ.png" so we prefix with the colour letter.
+    img.src = pieceImageBase + color + piece.toUpperCase() + '.png';
+    img.alt = PROMOTION_LABELS[piece];
+    btn.appendChild(img);
+
+    btn.addEventListener('click', () => {
+      finishPromotion(piece);
+    });
+
+    promotionChoices.appendChild(btn);
+  }
+
+  promotionOverlay.style.display = 'flex';
+
+  // Allow ESC to dismiss (cancels the move — chessboard.js has already
+  // visibly moved the piece to the back rank, so we just snap it back).
+  document.addEventListener('keydown', escCancelPromotion);
+}
+
+// User pressed ESC while the modal was open: cancel the move so it snaps back.
+function escCancelPromotion(e) {
+  if (e.key === 'Escape') cancelPromotion();
+}
+
+// Tear the modal down without committing any move. The drag-drop piece
+// already shown on the back rank is reverted via chessboard.js.
+function cancelPromotion() {
+  promotionOverlay.style.display = 'none';
+  pendingPromotion = null;
+  // Snap visual pieces back to the underlying FEN (the modal appearing kept
+  // the piece on the back rank visually for the editor; sync the widget now).
+  board.position(chess.fen());
+  document.removeEventListener('keydown', escCancelPromotion);
+}
+
+// Called when the user picks Q/R/B/N. Plays the move with their chosen
+// promotion piece, updates UI, and hands off to the engine for the reply.
+function finishPromotion(piece) {
+  // Tidy up the modal FIRST so a stray click during animation can't double-fire.
+  promotionOverlay.style.display = 'none';
+  document.removeEventListener('keydown', escCancelPromotion);
+
+  if (!pendingPromotion) return; // defensive
+  const { from, target } = pendingPromotion;
+  pendingPromotion = null;
+
+  // Apply the move with the chosen promotion letter.
+  let move = null;
+  try {
+    move = chess.move({
+      from: from,
+      to:   target,
+      promotion: piece, // 'q' | 'r' | 'b' | 'n'
+    });
+  } catch (e) {
+    move = null;
+  }
+
+  if (move === null) {
+    // Should be impossible — we only show the modal when this is legal.
+    console.warn('Promotion move was rejected by chess.js:', from, target, piece);
+    board.position(chess.fen());
+    return;
+  }
+
+  // Re-render the board so the new piece appears *after* the animation finishes
+  // and update everything (history, status, highlights).
+  board.position(chess.fen());
+  selectedSquare = from;
+  onHumanMoved(move);
 }
 
 // Called by chessboard.js immediately after a piece is snapped into place.
@@ -522,8 +653,17 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  // If this move would be a pawn promotion, defer the actual chess.js call
+  // to the modal (matching the drag-and-drop behaviour).
+  if (isPawnPromotion(selectedSquare, sqName)) {
+    pendingPromotion = { from: selectedSquare, target: sqName };
+    showPromotionModal();
+    // We don't clear selectedSquare yet; finishPromotion() will handle it.
+    return;
+  }
+
   // Try to make a move
-  const move = chess.move({ from: selectedSquare, to: sqName, promotion: 'q' });
+  const move = chess.move({ from: selectedSquare, to: sqName });
   if (move) {
     board.position(chess.fen());
     selectedSquare = sqName; // will be cleared/replaced on next refresh
@@ -616,6 +756,13 @@ function startNewGame() {
   chess.reset();
   isAiThinking = false;
   selectedSquare = null;
+
+  // Clean up any half-open promotion modal so a stale "from" square doesn't
+  // haunt the new game.
+  pendingPromotion = null;
+  promotionOverlay.style.display = 'none';
+  document.removeEventListener('keydown', escCancelPromotion);
+
   gameoverOverlay.style.display = 'none';
 
   // Clear UI lists

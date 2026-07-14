@@ -142,6 +142,22 @@
     </div>
   </div>
 
+  <!-- ============ Promotion Modal ============
+       Shown when a pawn reaches the back rank during a HUMAN move.
+       The four buttons let the player choose Queen/Rook/Knight/Bishop.
+       The actual chess.js move is committed ONLY after they pick — until
+       then the dragged piece snaps back and the modal is on top. -->
+  <div class="menu-overlay" id="promotionOverlay" style="display:none;">
+    <div class="promotion-card" role="dialog" aria-modal="true" aria-labelledby="promotionTitle">
+      <h2 id="promotionTitle">Promote your pawn</h2>
+      <p class="subtitle">Choose the piece your pawn becomes.</p>
+      <div class="promotion-choices" id="promotionChoices">
+        <!-- 4 buttons injected by JS so we can render the correct
+             colour of each piece via the chesspiece image set. -->
+      </div>
+    </div>
+  </div>
+
   <!-- ============ Game Script ============ -->
   <script src="script.js"></script>
 </body>
