@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forest Chess — Play Against AI</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+
+  <!-- Google Font for a modern UI feel -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+
+  <!-- Theme -->
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- chess.js — game logic: rules, move validation, FEN, PGN, check/mate/draw detection -->
+  <script src="lib/chess.js"></script>
+
+  <!-- jQuery — required by chessboard.js -->
+  <script src="lib/jquery.min.js"></script>
+
+  <!-- chessboard.js — visual board UI: drag-and-drop, animations, legal-move visuals -->
+  <link rel="stylesheet" href="lib/chessboard.css" />
+  <script src="lib/chessboard.js"></script>
+</head>
+<body>
+
+  <!-- App container (initially hidden behind the menu modal) -->
+  <div class="app" id="app" style="display:none;">
+
+    <!-- ============ Header ============ -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon">♞</div>
+        <div>
+          <h1>Forest Chess</h1>
+          <p>Play chess against a custom, strong in-browser AI. Made by Antorip Paul with AI assistance</p>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <span id="engineStatus" class="engine-status loading">
+          <span class="dot"></span>
+          <span class="label">Loading engine…</span>
+        </span>
+        <button class="btn btn-secondary" id="newGameBtn">New Game</button>
+      </div>
+    </header>
+
+    <!-- ============ Main Grid ============ -->
+    <main class="main">
+
+      <!-- Left Panel — status / players -->
+      <aside class="panel" id="leftPanel">
+        <div class="panel-title">Game Status</div>
+
+        <div class="status-card">
+          <div id="statusDot" class="status-dot"></div>
+          <div id="statusText" class="status-text">White to move</div>
+        </div>
+
+        <div class="player-info">
+          <div id="playerWhite" class="player-row active human">
+            <span class="label">White</span>
+            <span class="value" id="whiteLabel">You</span>
+          </div>
+          <div id="playerBlack" class="player-row">
+            <span class="label">Black</span>
+            <span class="value" id="blackLabel">Engine</span>
+          </div>
+        </div>
+
+        <div class="panel-title" style="margin-top:22px;">Captured</div>
+        <div class="captured">
+          <span class="captured-label">By Black:</span>
+          <span id="capturedWhite"></span>
+        </div>
+        <div class="captured" style="margin-top:8px;">
+          <span class="captured-label">By White:</span>
+          <span id="capturedBlack"></span>
+        </div>
+      </aside>
+
+      <!-- Board -->
+      <section class="board-section">
+        <div class="thinking-bar" id="thinkingBar"></div>
+        <div class="board-frame">
+          <div id="board"></div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" id="exportBtn">⬇ Export PGN</button>
+          <button class="btn btn-secondary" id="flipBtn">⇅ Flip Board</button>
+        </div>
+      </section>
+
+      <!-- Right Panel — moves -->
+      <aside class="panel" id="rightPanel">
+        <div class="panel-title">Move History</div>
+        <div class="history-wrapper">
+          <div class="history-list" id="historyList">
+            <!-- moves injected by JS -->
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- ============ Menu Modal ============ -->
+  <div class="menu-overlay" id="menuOverlay">
+    <div class="menu-card">
+      <div class="menu-icon">♞</div>
+      <h2>Welcome to Forest Chess</h2>
+      <p class="subtitle">Choose your color and start playing.<br>The AI runs entirely in your browser.</p>
+
+      <div class="color-pick">
+        <button class="color-option selected" data-color="white">
+          <span class="icon">♔</span>
+          Play as White
+        </button>
+        <button class="color-option" data-color="black">
+          <span class="icon">♚</span>
+          Play as Black
+        </button>
+      </div>
+
+      <button class="btn btn-primary" id="startGameBtn" style="width:100%; justify-content:center;">
+        Start Game
+      </button>
+    </div>
+  </div>
+
+  <!-- ============ Game-Over Modal ============ -->
+  <div class="menu-overlay" id="gameoverOverlay" style="display:none;">
+    <div class="gameover-card">
+      <div class="winner-icon" id="gameoverIcon">★</div>
+      <h2 id="gameoverTitle">Game Over</h2>
+      <p class="reason" id="gameoverReason">—</p>
+      <div class="gameover-actions">
+        <button class="btn btn-secondary" id="exportBtn2">Export PGN</button>
+        <button class="btn btn-primary" id="newGameBtn2">New Game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Game Script ============ -->
+  <script src="script.js"></script>
+</body>
+</html>
